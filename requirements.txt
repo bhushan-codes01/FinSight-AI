@@ -14,4 +14,5 @@ razorpay==1.4.2
 setuptools==69.5.1
 psycopg2-binary>=2.9.0
 google-generativeai
-
+vercel-blob>=0.5.0,<1.0
+Pillow>=10.0,<13.0

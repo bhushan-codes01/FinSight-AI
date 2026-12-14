@@ -1,14 +1,23 @@
+import logging
+import os
+from io import BytesIO
+
+WEASYPRINT_AVAILABLE = False
+if not os.getenv("VERCEL"):
+    try:
+        from weasyprint import HTML
+        WEASYPRINT_AVAILABLE = True
+    except Exception:
+        pass
+
 try:
-    from weasyprint import HTML
-    WEASYPRINT_AVAILABLE = True
-except Exception as e:
-    import warnings
-    warnings.warn(f"WeasyPrint could not be loaded due to missing GTK libraries: {e}. PDF generation will fail locally but will work on Render.")
-    WEASYPRINT_AVAILABLE = False
+    from xhtml2pdf import pisa
+    XHTML2PDF_AVAILABLE = True
+except ImportError:
+    XHTML2PDF_AVAILABLE = False
 
 from flask import render_template_string
 from datetime import datetime
-import os
 from services.db import get_db
 
 # Category colors mapping
@@ -45,14 +54,6 @@ def generate_pdf_report(user_id, month, year, db_conn, ai_service=None):
     Generate a Warm Premium PDF report for the given user and month.
     Returns PDF bytes for download.
     """
-    if not WEASYPRINT_AVAILABLE:
-        raise RuntimeError(
-            "WeasyPrint is missing GObject/GTK C-libraries on your Windows system. "
-            "Please follow the installation instructions to install GTK3 on Windows: "
-            "https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#windows "
-            "Note: This will work perfectly on Render production Linux containers where weasyprint dependencies are pre-installed."
-        )
-
     conn = db_conn
 
     # ── Fetch user info ──
@@ -288,6 +289,21 @@ def generate_pdf_report(user_id, month, year, db_conn, ai_service=None):
         ai_tips=ai_tips,
     )
 
-    # ── Convert HTML to PDF ──
-    pdf_bytes = HTML(string=rendered_html).write_pdf()
-    return pdf_bytes
+    return render_report_pdf(rendered_html)
+
+
+def render_report_pdf(rendered_html):
+    if WEASYPRINT_AVAILABLE:
+        try:
+            return HTML(string=rendered_html).write_pdf()
+        except Exception:
+            logging.getLogger(__name__).exception("WeasyPrint failed; trying the fallback PDF renderer.")
+
+    if XHTML2PDF_AVAILABLE:
+        output = BytesIO()
+        result = pisa.CreatePDF(rendered_html, dest=output, encoding="utf-8")
+        if not result.err:
+            return output.getvalue()
+        raise RuntimeError("The fallback PDF renderer could not generate the report.")
+
+    raise RuntimeError("PDF generation is unavailable: install WeasyPrint or xhtml2pdf.")

@@ -1,10 +1,74 @@
 import os
+import secrets
+from io import BytesIO
 from datetime import datetime
 from flask import Blueprint, render_template, request, redirect, url_for, session, current_app, g, flash, jsonify
+from PIL import Image, UnidentifiedImageError
 from werkzeug.security import generate_password_hash, check_password_hash
 from services.db import get_db
 
+
 profile_bp = Blueprint("profile", __name__)
+MAX_AVATAR_UPLOAD_BYTES = 2 * 1024 * 1024
+MAX_AVATAR_DIMENSION = 1024
+
+
+def prepare_avatar_image(image_data):
+    try:
+        with Image.open(BytesIO(image_data)) as image:
+            if image.format not in {"PNG", "JPEG", "GIF"}:
+                raise ValueError("Unsupported image format.")
+            if image.width * image.height > 16_000_000:
+                raise ValueError("Image dimensions are too large.")
+            image.seek(0)
+            image.thumbnail((MAX_AVATAR_DIMENSION, MAX_AVATAR_DIMENSION))
+            if image.format == "JPEG":
+                image = image.convert("RGB")
+                output_format = "JPEG"
+                content_type = "image/jpeg"
+                extension = "jpg"
+            else:
+                image = image.convert("RGBA")
+                output_format = "PNG"
+                content_type = "image/png"
+                extension = "png"
+            output = BytesIO()
+            image.save(output, format=output_format, optimize=True)
+            sanitized = output.getvalue()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("The uploaded file is not a valid image.") from exc
+
+    if len(sanitized) > MAX_AVATAR_UPLOAD_BYTES:
+        raise ValueError("The processed image exceeds the 2MB limit.")
+    return sanitized, content_type, extension
+
+
+def store_avatar(user_id, image_data, content_type, extension):
+    blob_configured = any(os.getenv(name) for name in (
+        "BLOB_STORE_ID",
+        "BLOB_READ_WRITE_TOKEN",
+        "VERCEL_BLOB_READ_WRITE_TOKEN",
+    ))
+    if os.getenv("VERCEL") or blob_configured:
+        if not blob_configured:
+            raise RuntimeError("Connect a public Vercel Blob store before uploading profile pictures.")
+        from vercel.blob import sync as blob
+
+        uploaded = blob.put_blob(
+            f"profile-avatars/{user_id}/{secrets.token_hex(16)}.{extension}",
+            image_data,
+            access="public",
+            content_type=content_type,
+            add_random_suffix=True,
+        )
+        return uploaded.url
+
+    filename = f"user_{user_id}_{secrets.token_hex(8)}.{extension}"
+    upload_dir = os.path.join(current_app.root_path, "static", "uploads", "avatars")
+    os.makedirs(upload_dir, exist_ok=True)
+    with open(os.path.join(upload_dir, filename), "wb") as avatar_file:
+        avatar_file.write(image_data)
+    return f"/static/uploads/avatars/{filename}"
 
 
 @profile_bp.route("/profile", methods=["GET"])
@@ -152,30 +216,20 @@ def update_profile():
     if "profile_picture_file" in request.files:
         file = request.files["profile_picture_file"]
         if file and file.filename != "":
-            # Validate extension
-            allowed_extensions = {"png", "jpg", "jpeg", "gif"}
-            ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
-            if ext not in allowed_extensions:
-                flash("Invalid image format. Supported formats: PNG, JPG, JPEG, GIF.", "danger")
-                return redirect(url_for("profile.view_profile"))
-
-            # Validate size (limit to 2MB)
-            file.seek(0, os.SEEK_END)
-            file_length = file.tell()
-            if file_length > 2 * 1024 * 1024:
+            image_data = file.stream.read(MAX_AVATAR_UPLOAD_BYTES + 1)
+            if len(image_data) > MAX_AVATAR_UPLOAD_BYTES:
                 flash("Image file size exceeds the 2MB limit.", "danger")
                 return redirect(url_for("profile.view_profile"))
-            file.seek(0)
-
-            # Save file
-            filename = f"user_{user_id}_{int(datetime.now().timestamp())}.{ext}"
-            upload_dir = os.path.join(current_app.root_path, "static", "uploads", "avatars")
-            os.makedirs(upload_dir, exist_ok=True)
-            file_path = os.path.join(upload_dir, filename)
-            file.save(file_path)
-
-            # Save file path to DB
-            profile_pic_path = f"/static/uploads/avatars/{filename}"
+            try:
+                sanitized_image, content_type, extension = prepare_avatar_image(image_data)
+                profile_pic_path = store_avatar(user_id, sanitized_image, content_type, extension)
+            except (ValueError, RuntimeError) as exc:
+                flash(str(exc), "danger")
+                return redirect(url_for("profile.view_profile"))
+            except Exception:
+                current_app.logger.exception("Failed to store profile avatar.")
+                flash("Unable to save the profile picture. Please try again.", "danger")
+                return redirect(url_for("profile.view_profile"))
             db.execute("UPDATE users SET profile_picture = ? WHERE id = ?", (profile_pic_path, user_id))
 
     db.commit()

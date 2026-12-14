@@ -427,9 +427,13 @@ Razorpay credentials to enable subscription purchases. Existing SQLite data
 is not migrated automatically; import it into PostgreSQL before switching a
 live instance.
 
-PDF generation depends on WeasyPrint's native system libraries, which may not
-be available in Vercel's serverless runtime. Verify PDF export on the deployed
-instance or use a PDF renderer with a supported remote service.
+Create a **public Vercel Blob store** and connect it to the project for
+persistent profile-picture uploads. The Python SDK uses the store's Vercel
+OIDC connection automatically; local development can use
+`BLOB_READ_WRITE_TOKEN`.
+
+PDF reports use xhtml2pdf on Vercel to avoid WeasyPrint's native Pango
+dependency. Other environments continue to use WeasyPrint when available.
 
 ---
 

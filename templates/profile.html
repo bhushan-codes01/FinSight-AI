@@ -224,7 +224,7 @@
                     <label for="avatarFile" class="btn btn-sm btn-outline-light py-1 px-3 mt-1" style="font-size: 0.75rem;">
                       <i class="fas fa-upload me-1"></i> Upload Image
                     </label>
-                    <input type="file" name="profile_picture_file" id="avatarFile" class="d-none" accept=".png, .jpg, .jpeg, .gif" onchange="previewUploadImage(this)">
+                    <input type="file" name="profile_picture_file" id="avatarFile" class="d-none" accept="image/png, image/jpeg, image/gif" onchange="previewUploadImage(this)">
                     
                     {% if user.profile_picture %}
                       <button type="submit" form="removeAvatarForm" class="btn btn-link btn-sm text-danger text-decoration-none p-0 mt-1" style="font-size: 0.75rem;">

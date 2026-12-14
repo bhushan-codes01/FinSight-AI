@@ -1,11 +1,13 @@
 import os
 from datetime import datetime
 from io import BytesIO
-try:
-    from weasyprint import HTML, CSS
-    WEASYPRINT_AVAILABLE = True
-except Exception:
-    WEASYPRINT_AVAILABLE = False
+WEASYPRINT_AVAILABLE = False
+if not os.getenv("VERCEL"):
+    try:
+        from weasyprint import HTML, CSS
+        WEASYPRINT_AVAILABLE = True
+    except Exception:
+        pass
 
 try:
     from xhtml2pdf import pisa
