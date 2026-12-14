@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from io import BytesIO
 
 WEASYPRINT_AVAILABLE = False
@@ -301,7 +302,13 @@ def render_report_pdf(rendered_html):
 
     if XHTML2PDF_AVAILABLE:
         output = BytesIO()
-        result = pisa.CreatePDF(rendered_html, dest=output, encoding="utf-8")
+        fallback_html = re.sub(
+            r"@bottom-(?:left|right)\s*\{[^{}]*\}",
+            "",
+            rendered_html,
+            flags=re.IGNORECASE,
+        )
+        result = pisa.CreatePDF(fallback_html, dest=output, encoding="utf-8")
         if not result.err:
             return output.getvalue()
         raise RuntimeError("The fallback PDF renderer could not generate the report.")

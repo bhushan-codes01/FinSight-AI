@@ -39,7 +39,21 @@ class TestVercelFeatures(unittest.TestCase):
         previous_value = report_generator.WEASYPRINT_AVAILABLE
         report_generator.WEASYPRINT_AVAILABLE = False
         try:
-            pdf_data = render_report_pdf("<html><body>Monthly report</body></html>")
+            html = """
+                <html>
+                    <head>
+                        <style>
+                            @page {
+                                size: A4;
+                                @bottom-right { content: "Page " counter(page); }
+                                @bottom-left { content: "FinSight AI report"; }
+                            }
+                        </style>
+                    </head>
+                    <body>Monthly report</body>
+                </html>
+            """
+            pdf_data = render_report_pdf(html)
         finally:
             report_generator.WEASYPRINT_AVAILABLE = previous_value
 
