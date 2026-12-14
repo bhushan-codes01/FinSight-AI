@@ -28,7 +28,11 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
-app.secret_key = os.getenv("SECRET_KEY", "your-secret-key")
+app.secret_key = os.getenv("SECRET_KEY")
+if not app.secret_key:
+    if os.getenv("VERCEL") or os.getenv("ENVIRONMENT") == "production":
+        raise RuntimeError("SECRET_KEY must be configured in production.")
+    app.secret_key = "local-development-only-secret"
 app.config["SECRET_KEY"] = app.secret_key
 app.config["DATABASE"] = DATABASE_PATH
 
@@ -670,26 +674,17 @@ def update_currency():
     return redirect(url_for("settings_page"))
 
 
-@app.route("/debug-env")
-def debug_env():
-    return {
-        "GOOGLE_CLIENT_ID_present": os.getenv("GOOGLE_CLIENT_ID") is not None,
-        "GOOGLE_CLIENT_ID_val": os.getenv("GOOGLE_CLIENT_ID"),
-        "GOOGLE_CLIENT_SECRET_present": os.getenv("GOOGLE_CLIENT_SECRET") is not None,
-        "GOOGLE_CLIENT_SECRET_len": len(os.getenv("GOOGLE_CLIENT_SECRET") or ""),
-    }
+@app.route("/health")
+def health():
+    return {"status": "ok"}
 
 
 @app.errorhandler(Exception)
 def handle_exception(e):
-    import traceback
-    tb = traceback.format_exc()
-    return f"""
-    <div style="font-family: monospace; padding: 20px; background: #111; color: #ff5555;">
-        <h2>Internal Server Error (500)</h2>
-        <pre>{tb}</pre>
-    </div>
-    """, 500
+    if app.config.get("TESTING"):
+        raise e
+    app.logger.exception("Unhandled application error")
+    return {"error": "Internal server error"}, 500
 
 
 @app.route("/analytics")
@@ -800,4 +795,4 @@ with app.app_context():
 if __name__ == "__main__":
     init_database()
     migrate_database()
-    app.run(debug=True)
+    app.run(debug=os.getenv("FLASK_DEBUG", "0") == "1")

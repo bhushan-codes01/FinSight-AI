@@ -68,7 +68,9 @@ def create_order():
     key_id = os.getenv("RAZORPAY_KEY_ID", "rzp_test_placeholder")
     key_secret = os.getenv("RAZORPAY_KEY_SECRET", "placeholder_secret")
     
-    is_mock = "placeholder" in key_id or "placeholder" in key_secret
+    is_placeholder = "placeholder" in key_id or "placeholder" in key_secret
+    allow_mock = os.getenv("ALLOW_MOCK_PAYMENTS", "0").lower() in ("1", "true", "yes")
+    is_mock = is_placeholder and (allow_mock or not os.getenv("VERCEL"))
     
     if is_mock:
         mock_order_id = f"order_mock_{secrets.token_hex(8)}"
@@ -78,6 +80,9 @@ def create_order():
             "key_id": key_id,
             "is_mock": True
         })
+
+    if is_placeholder:
+        return jsonify({"error": "Razorpay is not configured"}), 503
         
     try:
         client = razorpay.Client(auth=(key_id, key_secret))
@@ -93,14 +98,8 @@ def create_order():
             "is_mock": False
         })
     except Exception as e:
-        mock_order_id = f"order_mock_fallback_{secrets.token_hex(8)}"
-        return jsonify({
-            "order_id": mock_order_id,
-            "amount": amount,
-            "key_id": key_id,
-            "is_mock": True,
-            "warning": f"Razorpay API error: {e}. Falling back to mock order."
-        })
+        current_app.logger.error(f"Razorpay order creation failed: {e}")
+        return jsonify({"error": "Unable to create Razorpay order"}), 502
 
 
 @billing_bp.route("/billing/verify-payment", methods=["POST"])
@@ -124,10 +123,16 @@ def verify_payment():
     
     is_valid = False
     
-    # If using mock checkout or keys are placeholder
-    if order_id.startswith("order_mock") or "placeholder" in key_id:
+    allow_mock = os.getenv("ALLOW_MOCK_PAYMENTS", "0").lower() in ("1", "true", "yes")
+    is_mock_checkout = order_id.startswith("order_mock") and (
+        allow_mock or not os.getenv("VERCEL")
+    )
+
+    if is_mock_checkout:
         is_valid = True
     else:
+        if "placeholder" in key_id or "placeholder" in key_secret:
+            return jsonify({"success": False, "error": "Razorpay is not configured"}), 503
         try:
             client = razorpay.Client(auth=(key_id, key_secret))
             client.utility.verify_payment_signature({

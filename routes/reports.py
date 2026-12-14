@@ -21,6 +21,7 @@ def get_groq_service():
 
 
 @reports_bp.route('/reports/pdf')
+@require_pro
 def download_pdf():
     if 'user_id' not in session:
         return redirect('/login')

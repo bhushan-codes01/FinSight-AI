@@ -41,6 +41,7 @@
 - [Project Structure](#-project-structure)
 - [Local Development Setup](#-local-development-setup)
 - [Environment Variables](#-environment-variables)
+- [Vercel Deployment](#-vercel-deployment)
 - [Render Deployment](#-render-deployment)
 - [API Endpoints](#-api-endpoints)
 - [Roadmap](#-roadmap)
@@ -404,6 +405,31 @@ DEFAULT_CURRENCY=INR
 | **Firebase Config** | [console.firebase.google.com](https://console.firebase.google.com) → Project Settings |
 | **Razorpay Keys** | [dashboard.razorpay.com](https://dashboard.razorpay.com) → Settings → API Keys |
 | **Gmail App Password** | [myaccount.google.com](https://myaccount.google.com) → Security → App Passwords |
+
+---
+
+## 🚀 Vercel Deployment
+
+The repository includes a Vercel Python function at `api/index.py`. Because
+Vercel's filesystem is ephemeral, configure PostgreSQL before deploying;
+SQLite remains available for local development only.
+
+1. Import the repository into Vercel and set **Root Directory** to the
+   repository root.
+2. Create a hosted PostgreSQL database and set `DATABASE_URL` to its
+   connection string.
+3. Configure `SECRET_KEY` and the integration credentials your deployment
+   uses. The complete variable list is in `.env.example`.
+4. Deploy and verify the `/health` endpoint.
+
+Do not set `ALLOW_MOCK_PAYMENTS=1` on a public deployment. Configure real
+Razorpay credentials to enable subscription purchases. Existing SQLite data
+is not migrated automatically; import it into PostgreSQL before switching a
+live instance.
+
+PDF generation depends on WeasyPrint's native system libraries, which may not
+be available in Vercel's serverless runtime. Verify PDF export on the deployed
+instance or use a PDF renderer with a supported remote service.
 
 ---
 

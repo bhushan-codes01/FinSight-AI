@@ -132,9 +132,12 @@ def is_postgres_configured():
 
 def get_db():
     """Fetches a database connection, fallback to SQLite locally."""
+    db_url = os.getenv("DATABASE_URL")
+    if os.getenv("VERCEL") and not db_url:
+        raise RuntimeError("DATABASE_URL must be configured on Vercel; SQLite is not persistent there.")
+
     if not has_request_context():
         # Out of request context (e.g. migration scripting), create standalone connection
-        db_url = os.getenv("DATABASE_URL")
         if db_url:
             if not HAS_PSYCOPG2:
                 raise ImportError("DATABASE_URL is set but psycopg2 is not installed.")
@@ -150,7 +153,6 @@ def get_db():
 
     db = getattr(g, "_database", None)
     if db is None:
-        db_url = os.getenv("DATABASE_URL")
         if db_url:
             if not HAS_PSYCOPG2:
                 raise ImportError("DATABASE_URL is set but psycopg2 is not installed.")
